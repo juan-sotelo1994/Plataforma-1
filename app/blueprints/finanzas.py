@@ -29,6 +29,7 @@ def cuenta_habilitada():
 SECCIONES = {
     'resumen': 'Resumen',
     'movimientos': 'Movimientos',
+    'costos': 'Costos operativos',
     'cuentas': 'Cuentas',
     'kardex': 'Kárdex',
     'bajas': 'Bajas',
@@ -61,7 +62,9 @@ def _abrir(sede_id):
 
 
 def _ir_a(sede_id, seccion):
-    return redirect(url_for('finanzas.sede', sede_id=sede_id, seccion=seccion))
+    # Las acciones de artículos vuelven a la vista de inventario del kárdex
+    vista = {'vista': 'inventario'} if seccion == 'kardex' else {}
+    return redirect(url_for('finanzas.sede', sede_id=sede_id, seccion=seccion, **vista))
 
 
 def _ejecutar(sede_id, seccion, accion, mensaje_ok, *argumentos):
@@ -107,15 +110,36 @@ def sede(sede_id, seccion='resumen'):
         elif seccion == 'movimientos':
             filtros = {'tipo': request.args.get('tipo', ''), 'cuenta': request.args.get('cuenta', ''),
                        'desde': request.args.get('desde', ''), 'hasta': request.args.get('hasta', ''),
-                       'anulados': request.args.get('anulados', '')}
+                       'estado': request.args.get('estado', '')}
+            # Estado: vacío = vigentes, 'anulados' = solo anulados, 'todos' = ambos
+            if filtros['estado'] not in ('', 'anulados', 'todos'):
+                filtros['estado'] = ''
             contexto['filtros'] = filtros
             contexto['movimientos'] = finanzas.listar_movimientos(
                 conexion, tipo=filtros['tipo'], cuenta_id=filtros['cuenta'], desde=filtros['desde'],
-                hasta=filtros['hasta'], incluir_anulados=filtros['anulados'] == '1')
+                hasta=filtros['hasta'], incluir_anulados=filtros['estado'] == 'todos',
+                solo_anulados=filtros['estado'] == 'anulados')
             contexto['cuentas'] = finanzas.listar_cuentas(conexion, solo_activas=True)
         elif seccion == 'cuentas':
             contexto['cuentas'] = finanzas.cuentas_con_totales(conexion)
+        elif seccion == 'costos':
+            filtros = {'cuenta': request.args.get('cuenta', ''), 'desde': request.args.get('desde', ''),
+                       'hasta': request.args.get('hasta', '')}
+            contexto['filtros'] = filtros
+            contexto['costos'] = finanzas.listar_costos_operativos(
+                conexion, cuenta=filtros['cuenta'], desde=filtros['desde'], hasta=filtros['hasta'])
+            contexto['totales_costos'] = finanzas.totales_costos_por_cuenta(conexion)
+        elif seccion == 'kardex' and request.args.get('vista', 'cuentas') == 'cuentas':
+            # Kárdex por cuenta (libro auxiliar de los comprobantes de egreso)
+            filtros = {'cuenta': request.args.get('cuenta', ''), 'desde': request.args.get('desde', ''),
+                       'hasta': request.args.get('hasta', '')}
+            contexto['vista'] = 'cuentas'
+            contexto['filtros'] = filtros
+            contexto['saldos_cuentas'] = finanzas.saldos_kardex_cuentas(conexion)
+            contexto['lineas_cuenta'] = finanzas.kardex_cuenta(
+                conexion, codigo=filtros['cuenta'], desde=filtros['desde'], hasta=filtros['hasta'])
         elif seccion == 'kardex':
+            contexto['vista'] = 'inventario'
             contexto['articulos'] = finanzas.listar_articulos(conexion)
             seleccionado = request.args.get('articulo', '')
             if seleccionado.isdigit():
@@ -127,7 +151,9 @@ def sede(sede_id, seccion='resumen'):
     finally:
         conexion.close()
     return render_template('finanzas/sede.html', sede=sede_actual, seccion=seccion, secciones=SECCIONES,
-                           hoy=datetime.date.today().isoformat(), **contexto)
+                           hoy=datetime.date.today().isoformat(), cuentas_gasto=finanzas.CUENTAS_GASTO,
+                           contrapartidas=finanzas.CONTRAPARTIDAS, cuentas_puc=finanzas.TODAS_LAS_CUENTAS_PUC,
+                           comprobante=finanzas.comprobante, **contexto)
 
 
 @finanzas_bp.route('/<int:sede_id>/cuentas', methods=['POST'])
@@ -161,6 +187,24 @@ def anular_movimiento(sede_id, movimiento_id):
     return _ejecutar(sede_id, 'movimientos', lambda c: finanzas.anular_movimiento(
         c, movimiento_id, request.form.get('motivo', ''), session['usuario']),
         'Movimiento anulado. Queda registrado en la auditoría.')
+
+
+@finanzas_bp.route('/<int:sede_id>/costos', methods=['POST'])
+@requiere_rol('financiero')
+def crear_costo(sede_id):
+    f = request.form
+    return _ejecutar(sede_id, 'costos', lambda c: finanzas.registrar_costo_operativo(
+        c, f.get('fecha', ''), f.get('cuenta_puc', ''), f.get('contrapartida', ''), f.get('tercero', ''),
+        f.get('nit', ''), f.get('factura', ''), f.get('concepto', ''), f.get('valor', ''), session['usuario']),
+        'Costo operativo registrado: quedó como egreso y en el kárdex por cuenta.')
+
+
+@finanzas_bp.route('/<int:sede_id>/costos/<int:costo_id>/anular', methods=['POST'])
+@requiere_rol('financiero')
+def anular_costo(sede_id, costo_id):
+    return _ejecutar(sede_id, 'costos', lambda c: finanzas.anular_costo_operativo(
+        c, costo_id, request.form.get('motivo', ''), session['usuario']),
+        'Comprobante anulado. Se reversó en el kárdex y dejó de sumar como egreso.')
 
 
 @finanzas_bp.route('/<int:sede_id>/kardex/articulos', methods=['POST'])

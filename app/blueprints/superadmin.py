@@ -337,7 +337,9 @@ def finanzas_monitoreo():
     """Monitoreo financiero: cada movimiento de cada sede, con su sede, y los usuarios del perfil financiero."""
     sede_elegida = request.args.get('sede', '')
     filtros = {'tipo': request.args.get('tipo', ''), 'desde': request.args.get('desde', ''),
-               'hasta': request.args.get('hasta', ''), 'anulados': request.args.get('anulados', '')}
+               'hasta': request.args.get('hasta', ''), 'estado': request.args.get('estado', '')}
+    if filtros['estado'] not in ('', 'anulados', 'todos'):
+        filtros['estado'] = ''
     resumenes, movimientos, bajas = [], [], []
     for sede in listar_sedes():
         conexion = conectar_sede(sede['archivo'])
@@ -348,7 +350,8 @@ def finanzas_monitoreo():
                 continue
             for movimiento in finanzas.listar_movimientos(
                     conexion, tipo=filtros['tipo'], desde=filtros['desde'], hasta=filtros['hasta'],
-                    incluir_anulados=filtros['anulados'] == '1', limite=300):
+                    incluir_anulados=filtros['estado'] == 'todos', solo_anulados=filtros['estado'] == 'anulados',
+                    limite=300):
                 movimientos.append({'sede': sede['nombre'], 'm': movimiento})
             for baja in finanzas.listar_bajas(conexion, limite=100):
                 bajas.append({'sede': sede['nombre'], 'b': baja})
@@ -356,12 +359,19 @@ def finanzas_monitoreo():
             conexion.close()
     movimientos.sort(key=lambda item: item['m']['creado_en'], reverse=True)
     bajas.sort(key=lambda item: item['b']['creado_en'], reverse=True)
-    return render_template('superadmin/finanzas.html', sedes=listar_sedes(), sede_elegida=sede_elegida,
-                           filtros=filtros, resumenes=resumenes, movimientos=movimientos[:300],
-                           bajas=bajas[:100], usuarios=listar_financieros(),
-                           bitacora=listar_auditoria_financieros(),
-                           administradoras=listar_administradoras_financieras(),
+    return render_template('superadmin/finanzas.html', pagina='movimientos', sedes=listar_sedes(),
+                           sede_elegida=sede_elegida, filtros=filtros, resumenes=resumenes,
+                           movimientos=movimientos[:300], bajas=bajas[:100],
                            indicadores=finanzas.indicadores_globales())
+
+
+@superadmin_bp.route('/finanzas/accesos')
+@requiere_rol('superadmin')
+def finanzas_accesos():
+    """Usuarios de finanzas: usuarios financieros, administradoras financieras y su bitácora de accesos."""
+    return render_template('superadmin/finanzas.html', pagina='accesos', sedes=listar_sedes(),
+                           usuarios=listar_financieros(), bitacora=listar_auditoria_financieros(),
+                           administradoras=listar_administradoras_financieras())
 
 
 @superadmin_bp.route('/finanzas/usuarios', methods=['POST'])
@@ -390,7 +400,7 @@ def crear_usuario_financiero():
             flash('Usuario financiero creado. Ya puede ingresar con su correo y contraseña.', 'ok')
         except IntegrityError:
             flash('Ese correo ya está en uso.', 'error')
-    return redirect(url_for('superadmin.finanzas_monitoreo'))
+    return redirect(url_for('superadmin.finanzas_accesos'))
 
 
 @superadmin_bp.route('/finanzas/usuarios/<int:usuario_id>/eliminar', methods=['POST'])
@@ -402,7 +412,7 @@ def eliminar_usuario_financiero(usuario_id):
     eliminar_financiero(usuario_id)
     registrar_acceso_financiero(session['usuario'], 'quitar_acceso', f'Quitó el acceso de {usuario["correo"]}')
     flash('Usuario financiero eliminado. Sus movimientos quedan registrados en cada sede.', 'ok')
-    return redirect(url_for('superadmin.finanzas_monitoreo'))
+    return redirect(url_for('superadmin.finanzas_accesos'))
 
 
 @superadmin_bp.route('/finanzas/usuarios/<int:usuario_id>/bloqueo', methods=['POST'])
@@ -420,7 +430,7 @@ def cambiar_bloqueo_usuario_financiero(usuario_id):
         flash('Usuario bloqueado. No podrá ingresar y, si tiene sesión abierta, quedará deshabilitado.', 'ok')
     else:
         flash('Usuario desbloqueado. Ya puede ingresar de nuevo.', 'ok')
-    return redirect(url_for('superadmin.finanzas_monitoreo'))
+    return redirect(url_for('superadmin.finanzas_accesos'))
 
 
 @superadmin_bp.route('/finanzas/sede/<int:sede_id>')
@@ -471,7 +481,7 @@ def editar_usuario_financiero(usuario_id):
                                   generate_password_hash(contrasena) if contrasena else None)
         except IntegrityError:
             flash('Ese correo ya está en uso.', 'error')
-            return redirect(url_for('superadmin.finanzas_monitoreo'))
+            return redirect(url_for('superadmin.finanzas_accesos'))
         # La bitácora anota qué cambió, sin guardar contraseñas
         cambios = []
         if correo != usuario['correo']:
@@ -484,7 +494,7 @@ def editar_usuario_financiero(usuario_id):
                                     f'Editó a {usuario["correo"]}: ' + ('; '.join(cambios) or 'sin cambios')
                                     + f'. Sede: {sedes[sede_id]["nombre"]}')
         flash('Datos del usuario actualizados.', 'ok')
-    return redirect(url_for('superadmin.finanzas_monitoreo'))
+    return redirect(url_for('superadmin.finanzas_accesos'))
 
 
 @superadmin_bp.route('/finanzas/administradoras', methods=['POST'])
@@ -507,10 +517,10 @@ def crear_administradora_financiera_ruta():
             crear_administradora_financiera(correo, nombre, generate_password_hash(contrasena))
         except IntegrityError:
             flash('Ese correo ya está en uso.', 'error')
-            return redirect(url_for('superadmin.finanzas_monitoreo'))
+            return redirect(url_for('superadmin.finanzas_accesos'))
         registrar_acceso_financiero(session['usuario'], 'crear_administradora', f'Creó la administradora {correo} ({nombre})')
         flash('Administradora financiera creada. Ya puede ingresar y ver las sedes en solo lectura.', 'ok')
-    return redirect(url_for('superadmin.finanzas_monitoreo'))
+    return redirect(url_for('superadmin.finanzas_accesos'))
 
 
 @superadmin_bp.route('/finanzas/administradoras/<int:admin_id>/bloqueo', methods=['POST'])
@@ -525,7 +535,7 @@ def bloqueo_administradora_financiera(admin_id):
     registrar_acceso_financiero(session['usuario'], accion,
                                 f'{"Bloqueó" if bloquear else "Desbloqueó"} a la administradora {admin["correo"]}')
     flash('Administradora bloqueada. No podrá ingresar.' if bloquear else 'Administradora desbloqueada.', 'ok')
-    return redirect(url_for('superadmin.finanzas_monitoreo'))
+    return redirect(url_for('superadmin.finanzas_accesos'))
 
 
 @superadmin_bp.route('/finanzas/administradoras/<int:admin_id>/eliminar', methods=['POST'])
@@ -537,4 +547,4 @@ def eliminar_administradora_financiera_ruta(admin_id):
     eliminar_administradora_financiera(admin_id)
     registrar_acceso_financiero(session['usuario'], 'quitar_administradora', f'Quitó a la administradora {admin["correo"]}')
     flash('Administradora quitada. Su historial queda en la bitácora.', 'ok')
-    return redirect(url_for('superadmin.finanzas_monitoreo'))
+    return redirect(url_for('superadmin.finanzas_accesos'))

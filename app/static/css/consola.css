@@ -883,3 +883,9 @@ h1, h2, h3 { font-weight: 600; color: var(--text); }
 .barra-filtros .boton-admin { height: 38px; }
 .barra-filtros .filtro-limpiar { font-size: 14px; color: #475569; }
 @media (max-width: 720px) { .barra-filtros select, .barra-filtros .filtro-busqueda { flex: 1 1 100%; width: 100%; } }
+/* Fechas y casillas dentro de la barra de filtros */
+.barra-filtros .filtro-fecha, .barra-filtros .filtro-check { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: #475569; }
+.barra-filtros .filtro-fecha input { height: 38px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; padding: 0 10px; color: #0f172a; }
+.barra-filtros .filtro-check input { width: 18px; height: 18px; accent-color: #2563eb; margin: 0; }
+/* Barra de filtros dentro de un bloque con título */
+.bloque-admin > .barra-filtros-bloque { margin: 14px 18px; }

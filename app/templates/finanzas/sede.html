@@ -35,59 +35,37 @@
 </section>
 
 {% elif seccion == 'movimientos' %}
-<section class="bloque-admin">
-    <h2>Registrar movimiento</h2>
-    {% if cuentas %}
-    <form method="post" action="{{ url_for('finanzas.crear_movimiento', sede_id=sede.id) }}"
-          style="display:grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap:10px; align-items:end; margin-bottom:18px;">
-        <label class="form-field"><span>Fecha</span>
-            <input type="date" name="fecha" value="{{ hoy }}" required></label>
-        <label class="form-field"><span>Tipo</span>
-            <select name="tipo" required>
-                <option value="ingreso">Ingreso</option>
-                <option value="egreso">Egreso</option>
-            </select></label>
-        <label class="form-field"><span>Cuenta</span>
-            <select name="cuenta_id" required>
-                {% for cuenta in cuentas %}
-                <option value="{{ cuenta.id }}">{{ 'Ingreso' if cuenta.tipo == 'ingreso' else 'Egreso' }} · {{ cuenta.nombre }}</option>
-                {% endfor %}
-            </select></label>
-        <label class="form-field"><span>Monto (pesos)</span>
-            <input type="number" name="monto" min="0.01" step="0.01" required></label>
-        <label class="form-field"><span>Concepto</span>
-            <input type="text" name="concepto" required placeholder="Ej.: Pensión de marzo, estudiante X"></label>
-        <label class="form-field"><span>Referencia (recibo o factura)</span>
-            <input type="text" name="referencia"></label>
-        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-floppy-disk"></i> Registrar</button>
-    </form>
-    {% else %}
-    <p class="vacio">No hay cuentas activas. Cree una en la sección Cuentas.</p>
-    {% endif %}
-</section>
 
 <section class="bloque-admin">
-    <h2>Movimientos <span class="contador">({{ movimientos|length }})</span></h2>
-    <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:flex-end;">
-        <input type="hidden" name="seccion" value="movimientos">
-        <label class="form-field"><span>Tipo</span>
-            <select name="tipo">
-                <option value="">Todos</option>
-                <option value="ingreso" {% if filtros.tipo == 'ingreso' %}selected{% endif %}>Ingresos</option>
-                <option value="egreso" {% if filtros.tipo == 'egreso' %}selected{% endif %}>Egresos</option>
-            </select></label>
-        <label class="form-field"><span>Cuenta</span>
-            <select name="cuenta">
-                <option value="">Todas</option>
-                {% for cuenta in cuentas %}
-                <option value="{{ cuenta.id }}" {% if filtros.cuenta == cuenta.id|string %}selected{% endif %}>{{ cuenta.nombre }}</option>
+    <h2 style="display:flex; align-items:center; gap:8px;">Movimientos <span class="contador">({{ movimientos|length }})</span>
+        {% if cuentas %}<button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-movimiento" style="margin-left:auto;"><i class="fa-solid fa-plus"></i> Registrar movimiento</button>{% endif %}
+    </h2>
+    {% if not cuentas %}<p class="vacio">No hay cuentas activas. Cree una en la sección Cuentas para registrar movimientos.</p>{% endif %}
+    <form method="get" class="barra-filtros barra-filtros-bloque">
+        <select name="tipo" aria-label="Tipo" data-cuentas-de="filtro-cuenta">
+            <option value="">Todos los tipos</option>
+            <option value="ingreso" {% if filtros.tipo == 'ingreso' %}selected{% endif %}>Ingresos</option>
+            <option value="egreso" {% if filtros.tipo == 'egreso' %}selected{% endif %}>Egresos</option>
+        </select>
+        <select name="cuenta" id="filtro-cuenta" aria-label="Cuenta">
+            <option value="">Todas las cuentas</option>
+            {% for tipo_cuenta, etiqueta_grupo in (('ingreso', 'Cuentas de ingreso'), ('egreso', 'Cuentas de egreso')) %}
+                <optgroup label="{{ etiqueta_grupo }}" data-tipo="{{ tipo_cuenta }}">
+                    {% for cuenta in cuentas if cuenta.tipo == tipo_cuenta %}
+                    <option value="{{ cuenta.id }}" data-tipo="{{ cuenta.tipo }}"{% if filtros.cuenta == cuenta.id|string %} selected{% endif %}>{{ cuenta.nombre }}</option>
+                    {% endfor %}
+                </optgroup>
                 {% endfor %}
-            </select></label>
-        <label class="form-field"><span>Desde</span><input type="date" name="desde" value="{{ filtros.desde }}"></label>
-        <label class="form-field"><span>Hasta</span><input type="date" name="hasta" value="{{ filtros.hasta }}"></label>
-        <label class="form-field" style="flex-direction:row; align-items:center; gap:6px;">
-            <input type="checkbox" name="anulados" value="1" {% if filtros.anulados == '1' %}checked{% endif %}> <span>Mostrar anulados</span></label>
-        <button type="submit" class="boton-admin">Filtrar</button>
+        </select>
+        <label class="filtro-fecha">Desde <input type="date" name="desde" value="{{ filtros.desde }}"></label>
+        <label class="filtro-fecha">Hasta <input type="date" name="hasta" value="{{ filtros.hasta }}"></label>
+        <select name="estado" aria-label="Estado">
+            <option value="">Vigentes</option>
+            <option value="anulados" {% if filtros.estado == 'anulados' %}selected{% endif %}>Anulados</option>
+            <option value="todos" {% if filtros.estado == 'todos' %}selected{% endif %}>Vigentes y anulados</option>
+        </select>
+        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-filter"></i> Filtrar</button>
+        {% if filtros.tipo or filtros.cuenta or filtros.desde or filtros.hasta or filtros.estado %}<a class="filtro-limpiar" href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='movimientos') }}">Limpiar</a>{% endif %}
     </form>
     {% if movimientos %}
     <div class="tabla-contenedor">
@@ -132,34 +110,281 @@
     {% endif %}
 </section>
 
+{% if cuentas %}
+<dialog id="ventana-movimiento" class="dialog" aria-labelledby="titulo-movimiento">
+    <form method="post" action="{{ url_for('finanzas.crear_movimiento', sede_id=sede.id) }}">
+        <div class="dialog-head">
+            <h2 id="titulo-movimiento"><i class="fa-solid fa-money-bill-transfer"></i>Registrar movimiento</h2>
+            <button type="button" class="dialog-cerrar" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="dialog-body">
+            <label class="form-field"><span>Tipo</span>
+                <select name="tipo" required data-cuentas-de="movimiento-cuenta">
+                    <option value="ingreso">Ingreso</option>
+                    <option value="egreso">Egreso</option>
+                </select></label>
+            <label class="form-field"><span>Cuenta</span>
+                <select name="cuenta_id" id="movimiento-cuenta" required>
+                {% for tipo_cuenta, etiqueta_grupo in (('ingreso', 'Cuentas de ingreso'), ('egreso', 'Cuentas de egreso')) %}
+                <optgroup label="{{ etiqueta_grupo }}" data-tipo="{{ tipo_cuenta }}">
+                    {% for cuenta in cuentas if cuenta.tipo == tipo_cuenta %}
+                    <option value="{{ cuenta.id }}" data-tipo="{{ cuenta.tipo }}">{{ cuenta.nombre }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+                </select></label>
+            <label class="form-field"><span>Fecha</span>
+                <input type="date" name="fecha" value="{{ hoy }}" required></label>
+            <label class="form-field"><span>Monto (pesos)</span>
+                <input type="number" name="monto" min="0.01" step="0.01" required></label>
+            <label class="form-field"><span>Concepto</span>
+                <input type="text" name="concepto" required placeholder="Ej.: Pensión de marzo, estudiante X"></label>
+            <label class="form-field"><span>Referencia (recibo o factura)</span>
+                <input type="text" name="referencia"></label>
+        </div>
+        <div class="dialog-foot">
+            <button type="button" class="boton-admin" data-cerrar>Cancelar</button>
+            <button type="submit" class="boton-admin boton-admin-primario">Guardar movimiento</button>
+        </div>
+    </form>
+</dialog>
+{% endif %}
+
+{% elif seccion == 'costos' %}
+
+{% if totales_costos %}
+<section class="bloque-admin">
+    <h2>Costos operativos por cuenta</h2>
+    <div class="tabla-contenedor">
+        <table class="tabla-admin">
+            <thead><tr><th scope="col">Cuenta</th><th scope="col">Comprobantes</th><th scope="col">Total</th></tr></thead>
+            <tbody>
+                {% for t in totales_costos %}
+                <tr><td>{{ t.cuenta_puc }} · {{ cuentas_gasto[t.cuenta_puc] }}</td><td>{{ t.comprobantes }}</td><td>{{ t.total|pesos(2) }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="bloque-admin">
+    <h2 style="display:flex; align-items:center; gap:8px;">Comprobantes de egreso <span class="contador">({{ costos|length }})</span>
+        <button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-costo" style="margin-left:auto;"><i class="fa-solid fa-plus"></i> Registrar costo</button>
+    </h2>
+    <form method="get" class="barra-filtros barra-filtros-bloque">
+        <select name="cuenta" aria-label="Cuenta">
+            <option value="">Todas las cuentas</option>
+            {% for codigo, nombre in cuentas_gasto.items() %}
+            <option value="{{ codigo }}" {% if filtros.cuenta == codigo %}selected{% endif %}>{{ codigo }} · {{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <label class="filtro-fecha">Desde <input type="date" name="desde" value="{{ filtros.desde }}"></label>
+        <label class="filtro-fecha">Hasta <input type="date" name="hasta" value="{{ filtros.hasta }}"></label>
+        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-filter"></i> Filtrar</button>
+        {% if filtros.cuenta or filtros.desde or filtros.hasta %}<a class="filtro-limpiar" href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='costos') }}">Limpiar</a>{% endif %}
+    </form>
+    {% if costos %}
+    <div class="tabla-contenedor">
+        <table class="tabla-admin">
+            <thead>
+                <tr>
+                    <th scope="col">Comprobante</th><th scope="col">Fecha</th><th scope="col">Cuenta</th>
+                    <th scope="col">Tercero</th><th scope="col">Factura</th><th scope="col">Concepto</th>
+                    <th scope="col">Pago</th><th scope="col">Valor</th><th scope="col">Registró</th>
+                    <th scope="col" class="col-acciones">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in costos %}
+                <tr style="{% if c.anulado %}opacity:.55;{% endif %}">
+                    <td><strong>{{ comprobante(c.consecutivo) }}</strong></td>
+                    <td>{{ c.fecha }}</td>
+                    <td>{{ c.cuenta_puc }} · {{ cuentas_gasto[c.cuenta_puc] }}</td>
+                    <td>{{ c.tercero }}{% if c.nit %}<br><small class="contador">NIT {{ c.nit }}</small>{% endif %}</td>
+                    <td>{{ c.factura or '—' }}</td>
+                    <td>{{ c.concepto }}{% if c.anulado %}<br><small class="contador">Anulado por {{ c.anulado_por }}: {{ c.motivo_anulacion }}</small>{% endif %}</td>
+                    <td>{{ contrapartidas[c.contrapartida] }}</td>
+                    <td>{{ c.valor|pesos(2) }}</td>
+                    <td>{{ c.registrado_por }}</td>
+                    <td class="col-acciones">
+                        {% if not c.anulado %}
+                        <form method="post" action="{{ url_for('finanzas.anular_costo', sede_id=sede.id, costo_id=c.id) }}" style="display:flex; gap:6px; justify-content:flex-end;"
+                              data-confirmar="El comprobante quedará anulado, dejará de sumar como egreso y se reversará en el kárdex. Queda en la auditoría."
+                              data-confirmar-titulo="¿Anular {{ comprobante(c.consecutivo) }}?"
+                              data-confirmar-icono="warning"
+                              data-confirmar-boton="Sí, anular"
+                              data-confirmar-color="#cc3333">
+                            <input type="text" name="motivo" placeholder="Motivo" required style="width:150px; height:30px; padding:0 8px; border:1px solid #cbd5e1; border-radius:6px; font:inherit; font-size:13px;">
+                            <button type="submit" class="boton-admin boton-admin-peligro" style="height:30px; font-size:13px;">Anular</button>
+                        </form>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="vacio">No hay costos operativos con estos filtros.</p>
+    {% endif %}
+</section>
+
+<dialog id="ventana-costo" class="dialog" aria-labelledby="titulo-costo">
+    <form method="post" action="{{ url_for('finanzas.crear_costo', sede_id=sede.id) }}">
+        <div class="dialog-head">
+            <h2 id="titulo-costo"><i class="fa-solid fa-file-invoice-dollar"></i>Registrar costo operativo</h2>
+            <button type="button" class="dialog-cerrar" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="dialog-body">
+            <p class="ayuda completo" style="margin:0;">Queda como comprobante de egreso (CE): suma como egreso en el Resumen y entra al kárdex con débito a la cuenta del gasto y crédito a la forma de pago.</p>
+            <label class="form-field"><span>Fecha</span>
+                <input type="date" name="fecha" value="{{ hoy }}" required></label>
+            <label class="form-field"><span>Cuenta del gasto (PUC)</span>
+                <select name="cuenta_puc" required>
+                    <option value="">— Seleccione —</option>
+                    {% for codigo, nombre in cuentas_gasto.items() %}
+                    <option value="{{ codigo }}">{{ codigo }} · {{ nombre }}</option>
+                    {% endfor %}
+                </select></label>
+            <label class="form-field"><span>Forma de pago</span>
+                <select name="contrapartida" required>
+                    {% for codigo, nombre in contrapartidas.items() %}
+                    <option value="{{ codigo }}">{{ codigo }} · {{ nombre }}</option>
+                    {% endfor %}
+                </select></label>
+            <label class="form-field"><span>Tercero (proveedor o beneficiario)</span>
+                <input type="text" name="tercero" required placeholder="Ej.: Empresa de energía"></label>
+            <label class="form-field"><span>NIT o cédula</span>
+                <input type="text" name="nit" placeholder="900123456-7"></label>
+            <label class="form-field"><span>N.º de factura o soporte</span>
+                <input type="text" name="factura"></label>
+            <label class="form-field"><span>Concepto</span>
+                <input type="text" name="concepto" required placeholder="Ej.: Energía de noviembre"></label>
+            <label class="form-field"><span>Valor (pesos)</span>
+                <input type="number" name="valor" min="0.01" step="0.01" required></label>
+        </div>
+        <div class="dialog-foot">
+            <button type="button" class="boton-admin" data-cerrar>Cancelar</button>
+            <button type="submit" class="boton-admin boton-admin-primario">Guardar costo</button>
+        </div>
+    </form>
+</dialog>
+
 {% elif seccion == 'cuentas' %}
 <section class="bloque-admin">
-    <h2>Nueva cuenta</h2>
-    <form method="post" action="{{ url_for('finanzas.crear_cuenta', sede_id=sede.id) }}"
-          style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:14px;">
-        <label class="form-field"><span>Tipo</span>
-            <select name="tipo" required>
-                <option value="ingreso">Ingreso</option>
-                <option value="egreso">Egreso</option>
-            </select></label>
-        <label class="form-field" style="flex:1; min-width:220px;"><span>Nombre de la cuenta</span>
-            <input type="text" name="nombre" required placeholder="Ej.: Pensiones, Servicios públicos"></label>
-        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-plus"></i> Crear cuenta</button>
-    </form>
+    <h2 style="display:flex; align-items:center; gap:8px;">Cuentas
+        <button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-cuenta" style="margin-left:auto;"><i class="fa-solid fa-plus"></i> Nueva cuenta</button>
+    </h2>
     <p class="ayuda" style="margin:14px 18px 10px;">Desactivar una cuenta impide registrar nuevos movimientos en ella, pero conserva su historial.</p>
     {% include 'finanzas/_tabla_cuentas.html' %}
 </section>
 
-{% elif seccion == 'kardex' %}
-<section class="bloque-admin">
-    <h2>Artículos <span class="contador">({{ articulos|length }})</span></h2>
-    <form method="post" action="{{ url_for('finanzas.crear_articulo', sede_id=sede.id) }}"
-          style="display:grid; grid-template-columns: 1fr 2fr 1fr auto; gap:10px; align-items:flex-end; margin-bottom:14px;">
-        <label class="form-field"><span>Código</span><input type="text" name="codigo" required></label>
-        <label class="form-field"><span>Nombre</span><input type="text" name="nombre" required></label>
-        <label class="form-field"><span>Unidad</span><input type="text" name="unidad" placeholder="unidad, resma, caja"></label>
-        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-plus"></i> Crear</button>
+<dialog id="ventana-cuenta" class="dialog" aria-labelledby="titulo-cuenta">
+    <form method="post" action="{{ url_for('finanzas.crear_cuenta', sede_id=sede.id) }}">
+        <div class="dialog-head">
+            <h2 id="titulo-cuenta"><i class="fa-solid fa-folder-plus"></i>Nueva cuenta</h2>
+            <button type="button" class="dialog-cerrar" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="dialog-body">
+            <label class="form-field"><span>Tipo</span>
+                <select name="tipo" required>
+                    <option value="">— Seleccione —</option>
+                    <option value="ingreso">Ingreso</option>
+                    <option value="egreso">Egreso</option>
+                </select></label>
+            <label class="form-field"><span>Nombre de la cuenta</span>
+                <input type="text" name="nombre" required placeholder="Ej.: Pensiones, Servicios públicos"></label>
+            <p class="ayuda completo" style="margin:0;">Las cuentas de ingreso y de egreso se manejan por separado: en Movimientos, cada tipo solo muestra sus propias cuentas.</p>
+        </div>
+        <div class="dialog-foot">
+            <button type="button" class="boton-admin" data-cerrar>Cancelar</button>
+            <button type="submit" class="boton-admin boton-admin-primario">Guardar cuenta</button>
+        </div>
     </form>
+</dialog>
+
+{% elif seccion == 'kardex' %}
+<nav style="display:flex; gap:8px; margin-bottom:14px;">
+    <a href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='kardex', vista='cuentas') }}" class="boton-admin {% if vista == 'cuentas' %}boton-admin-primario{% endif %}"><i class="fa-solid fa-book"></i> Por cuenta (contable)</a>
+    <a href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='kardex', vista='inventario') }}" class="boton-admin {% if vista == 'inventario' %}boton-admin-primario{% endif %}"><i class="fa-solid fa-boxes-stacked"></i> Inventario</a>
+</nav>
+
+{% if vista == 'cuentas' %}
+<section class="bloque-admin">
+    <h2>Saldos por cuenta</h2>
+    {% if saldos_cuentas %}
+    <div class="tabla-contenedor">
+        <table class="tabla-admin">
+            <thead><tr><th scope="col">Cuenta</th><th scope="col">Débitos</th><th scope="col">Créditos</th><th scope="col">Saldo</th><th scope="col" class="col-acciones">Auxiliar</th></tr></thead>
+            <tbody>
+                {% for c in saldos_cuentas %}
+                <tr>
+                    <td>{{ c.cuenta_codigo }} · {{ c.cuenta_nombre }}</td>
+                    <td>{{ c.debitos|pesos(2) }}</td><td>{{ c.creditos|pesos(2) }}</td><td><strong>{{ c.saldo|pesos(2) }}</strong></td>
+                    <td class="col-acciones"><a href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='kardex', vista='cuentas', cuenta=c.cuenta_codigo) }}" class="boton-admin" style="height:30px; padding:0 10px; font-size:13px;">Ver</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="vacio">Todavía no hay movimientos. Registre costos en la sección Costos operativos.</p>
+    {% endif %}
+</section>
+
+<section class="bloque-admin">
+    <h2>Kárdex por cuenta {% if filtros.cuenta %}· {{ filtros.cuenta }} {{ cuentas_puc.get(filtros.cuenta, '') }}{% endif %} <span class="contador">({{ lineas_cuenta|length }})</span></h2>
+    <form method="get" class="barra-filtros barra-filtros-bloque">
+        <input type="hidden" name="vista" value="cuentas">
+        <select name="cuenta" aria-label="Cuenta">
+            <option value="">Todas las cuentas</option>
+            {% for codigo, nombre in cuentas_puc.items() %}
+            <option value="{{ codigo }}" {% if filtros.cuenta == codigo %}selected{% endif %}>{{ codigo }} · {{ nombre }}</option>
+            {% endfor %}
+        </select>
+        <label class="filtro-fecha">Desde <input type="date" name="desde" value="{{ filtros.desde }}"></label>
+        <label class="filtro-fecha">Hasta <input type="date" name="hasta" value="{{ filtros.hasta }}"></label>
+        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-filter"></i> Filtrar</button>
+        {% if filtros.cuenta or filtros.desde or filtros.hasta %}<a class="filtro-limpiar" href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='kardex', vista='cuentas') }}">Limpiar</a>{% endif %}
+    </form>
+    {% if lineas_cuenta %}
+    <div class="tabla-contenedor">
+        <table class="tabla-admin">
+            <thead><tr><th scope="col">Cuenta</th><th scope="col">Comprobante</th><th scope="col">Fecha</th>
+                <th scope="col">Tercero</th><th scope="col">Concepto</th><th scope="col">Débito</th>
+                <th scope="col">Crédito</th><th scope="col">Saldo</th><th scope="col">Registró</th></tr></thead>
+            <tbody>
+                {% for l in lineas_cuenta %}
+                <tr>
+                    <td>{{ l.cuenta_codigo }} · {{ l.cuenta_nombre }}</td>
+                    <td>{{ l.comprobante }}</td>
+                    <td>{{ l.fecha }}</td>
+                    <td>{{ l.tercero }}{% if l.nit %}<br><small class="contador">NIT {{ l.nit }}</small>{% endif %}</td>
+                    <td>{{ l.concepto }}</td>
+                    <td>{{ l.debito|pesos(2) if l.debito else '—' }}</td>
+                    <td>{{ l.credito|pesos(2) if l.credito else '—' }}</td>
+                    <td><strong>{{ l.saldo|pesos(2) }}</strong></td>
+                    <td>{{ l.registrado_por }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="ayuda" style="margin:10px 0 0;">El saldo es acumulado por cuenta. Los comprobantes anulados no se borran: se reversan con una línea contraria.</p>
+    {% else %}
+    <p class="vacio">No hay líneas en el kárdex con estos filtros.</p>
+    {% endif %}
+</section>
+
+{% else %}
+<section class="bloque-admin">
+    <h2 style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">Artículos <span class="contador">({{ articulos|length }})</span>
+        <span style="margin-left:auto; display:flex; gap:8px;">
+            {% if articulos %}<button type="button" class="boton-admin" data-abrir="ventana-entrada"><i class="fa-solid fa-arrow-down"></i> Registrar entrada</button>{% endif %}
+            <button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-articulo"><i class="fa-solid fa-plus"></i> Nuevo artículo</button>
+        </span>
+    </h2>
     {% if articulos %}
     <div class="tabla-contenedor">
         <table class="tabla-admin">
@@ -167,41 +392,66 @@
                 <th scope="col">Existencia</th><th scope="col">Valor</th><th scope="col" class="col-acciones">Kárdex</th></tr></thead>
             <tbody>
                 {% for a in articulos %}
-                <tr>
+                <tr {% if seleccionado == a.id %}style="background:#eef4ff;"{% endif %}>
                     <td>{{ a.codigo }}</td><td>{{ a.nombre }}</td><td>{{ a.unidad }}</td>
                     <td>{{ '%g'|format(a.existencia|float) }}</td><td>{{ a.valor|pesos(2) }}</td>
-                    <td class="col-acciones"><a href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='kardex', articulo=a.id) }}" class="boton-admin" style="height:30px; padding:0 10px; font-size:13px;">Ver</a></td>
+                    <td class="col-acciones"><a href="{{ url_for('finanzas.sede', sede_id=sede.id, seccion='kardex', vista='inventario', articulo=a.id) }}" class="boton-admin" style="height:30px; padding:0 10px; font-size:13px;">Ver kárdex</a></td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
     {% else %}
-    <p class="vacio">Todavía no hay artículos. Cree el primero arriba.</p>
+    <p class="vacio">Todavía no hay artículos. Use «Nuevo artículo» para crear el primero.</p>
     {% endif %}
 </section>
 
-{% if articulos %}
-<section class="bloque-admin">
-    <h2>Registrar entrada</h2>
-    <form method="post" action="{{ url_for('finanzas.registrar_entrada', sede_id=sede.id) }}"
-          style="display:grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap:10px; align-items:end;">
-        <label class="form-field"><span>Artículo</span>
-            <select name="articulo_id" required>
-                {% for a in articulos %}<option value="{{ a.id }}" {% if seleccionado == a.id %}selected{% endif %}>{{ a.codigo }} · {{ a.nombre }}</option>{% endfor %}
-            </select></label>
-        <label class="form-field"><span>Fecha</span><input type="date" name="fecha" value="{{ hoy }}" required></label>
-        <label class="form-field"><span>Cantidad</span><input type="number" name="cantidad" min="0.001" step="0.001" required></label>
-        <label class="form-field"><span>Costo unitario (pesos)</span><input type="number" name="costo_unitario" min="0" step="0.0001" required></label>
-        <label class="form-field"><span>Detalle (proveedor, factura)</span><input type="text" name="detalle"></label>
-        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-arrow-down"></i> Registrar entrada</button>
+<dialog id="ventana-articulo" class="dialog" aria-labelledby="titulo-ventana-articulo">
+    <form method="post" action="{{ url_for('finanzas.crear_articulo', sede_id=sede.id) }}">
+        <div class="dialog-head">
+            <h2 id="titulo-ventana-articulo"><i class="fa-solid fa-box"></i>Nuevo artículo</h2>
+            <button type="button" class="dialog-cerrar" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="dialog-body">
+            <label class="form-field"><span>Código</span><input type="text" name="codigo" required placeholder="Ej.: PAP-001"></label>
+            <label class="form-field"><span>Unidad</span><input type="text" name="unidad" placeholder="unidad, resma, caja"></label>
+            <label class="form-field completo"><span>Nombre del artículo</span><input type="text" name="nombre" required placeholder="Ej.: Resma de papel carta"></label>
+        </div>
+        <div class="dialog-foot">
+            <button type="button" class="boton-admin" data-cerrar>Cancelar</button>
+            <button type="submit" class="boton-admin boton-admin-primario">Guardar artículo</button>
+        </div>
     </form>
-</section>
+</dialog>
+
+{% if articulos %}
+<dialog id="ventana-entrada" class="dialog" aria-labelledby="titulo-ventana-entrada">
+    <form method="post" action="{{ url_for('finanzas.registrar_entrada', sede_id=sede.id) }}">
+        <div class="dialog-head">
+            <h2 id="titulo-ventana-entrada"><i class="fa-solid fa-arrow-down"></i>Registrar entrada</h2>
+            <button type="button" class="dialog-cerrar" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="dialog-body">
+            <label class="form-field completo"><span>Artículo</span>
+                <select name="articulo_id" required>
+                    {% for a in articulos %}<option value="{{ a.id }}" {% if seleccionado == a.id %}selected{% endif %}>{{ a.codigo }} · {{ a.nombre }}</option>{% endfor %}
+                </select></label>
+            <label class="form-field"><span>Fecha</span><input type="date" name="fecha" value="{{ hoy }}" required></label>
+            <label class="form-field"><span>Cantidad</span><input type="number" name="cantidad" min="0.001" step="0.001" required></label>
+            <label class="form-field"><span>Costo unitario (pesos)</span><input type="number" name="costo_unitario" min="0" step="0.0001" required></label>
+            <label class="form-field"><span>Detalle (proveedor, factura)</span><input type="text" name="detalle"></label>
+        </div>
+        <div class="dialog-foot">
+            <button type="button" class="boton-admin" data-cerrar>Cancelar</button>
+            <button type="submit" class="boton-admin boton-admin-primario">Guardar entrada</button>
+        </div>
+    </form>
+</dialog>
 {% endif %}
 
 {% if seleccionado is defined %}
 <section class="bloque-admin">
-    <h2>Kárdex del artículo</h2>
+    <h2>Kárdex del artículo {% for a in articulos if a.id == seleccionado %}· {{ a.codigo }} {{ a.nombre }}{% endfor %}</h2>
     {% if lineas %}
     <div class="tabla-contenedor">
         <table class="tabla-admin">
@@ -226,40 +476,21 @@
             </tbody>
         </table>
     </div>
-    <p class="ayuda" style="margin:10px 0 0;">Las salidas por baja usan el costo promedio vigente al momento de la baja.</p>
+    <p class="ayuda">Las salidas por baja usan el costo promedio vigente al momento de la baja.</p>
     {% else %}
     <p class="vacio">Este artículo todavía no tiene movimientos en el kárdex.</p>
     {% endif %}
 </section>
 {% endif %}
+{% endif %}
 
 {% elif seccion == 'bajas' %}
-<section class="bloque-admin">
-    <h2>Registrar baja</h2>
-    {% if articulos %}
-    <form method="post" action="{{ url_for('finanzas.registrar_baja', sede_id=sede.id) }}"
-          style="display:grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap:10px; align-items:end; margin-bottom:12px;">
-        <label class="form-field"><span>Artículo</span>
-            <select name="articulo_id" required>
-                {% for a in articulos %}<option value="{{ a.id }}">{{ a.codigo }} · {{ a.nombre }} (existencia {{ '%g'|format(a.existencia|float) }})</option>{% endfor %}
-            </select></label>
-        <label class="form-field"><span>Fecha</span><input type="date" name="fecha" value="{{ hoy }}" required></label>
-        <label class="form-field"><span>Cantidad</span><input type="number" name="cantidad" min="0.001" step="0.001" required></label>
-        <label class="form-field"><span>Motivo</span><input type="text" name="motivo" required placeholder="Daño, vencimiento, pérdida"></label>
-        <button type="submit" class="boton-admin boton-admin-peligro"
-                data-confirmar="La baja descuenta la cantidad del kárdex y no se puede deshacer."
-                data-confirmar-titulo="¿Registrar esta baja?"
-                data-confirmar-icono="warning"
-                data-confirmar-boton="Sí, dar de baja"
-                data-confirmar-color="#cc3333"><i class="fa-solid fa-ban"></i> Dar de baja</button>
-    </form>
-    {% else %}
-    <p class="vacio">No hay artículos. Cree artículos en la sección Kárdex.</p>
-    {% endif %}
-</section>
 
 <section class="bloque-admin">
-    <h2>Bajas registradas <span class="contador">({{ bajas|length }})</span></h2>
+    <h2 style="display:flex; align-items:center; gap:8px;">Bajas registradas <span class="contador">({{ bajas|length }})</span>
+        {% if articulos %}<button type="button" class="boton-admin boton-admin-peligro" data-abrir="ventana-baja" style="margin-left:auto;"><i class="fa-solid fa-ban"></i> Registrar baja</button>{% endif %}
+    </h2>
+    {% if not articulos %}<p class="vacio">Para registrar bajas, primero cree artículos en Kárdex › Inventario.</p>{% endif %}
     {% if bajas %}
     <div class="tabla-contenedor">
         <table class="tabla-admin">
@@ -280,5 +511,51 @@
     <p class="vacio">Todavía no hay bajas en esta sede.</p>
     {% endif %}
 </section>
+
+{% if articulos %}
+<dialog id="ventana-baja" class="dialog" aria-labelledby="titulo-ventana-baja">
+    <form method="post" action="{{ url_for('finanzas.registrar_baja', sede_id=sede.id) }}">
+        <div class="dialog-head">
+            <h2 id="titulo-ventana-baja"><i class="fa-solid fa-ban"></i>Registrar baja</h2>
+            <button type="button" class="dialog-cerrar" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="dialog-body">
+            <label class="form-field completo"><span>Artículo</span>
+                <select name="articulo_id" required>
+                    {% for a in articulos %}<option value="{{ a.id }}">{{ a.codigo }} · {{ a.nombre }} (existencia {{ '%g'|format(a.existencia|float) }})</option>{% endfor %}
+                </select></label>
+            <label class="form-field"><span>Fecha</span><input type="date" name="fecha" value="{{ hoy }}" required></label>
+            <label class="form-field"><span>Cantidad</span><input type="number" name="cantidad" min="0.001" step="0.001" required></label>
+            <label class="form-field completo"><span>Motivo</span><input type="text" name="motivo" required placeholder="Daño, vencimiento, pérdida"></label>
+            <p class="completo" style="margin:0; padding:10px 12px; border-radius:8px; background:#fdecec; color:#a32020; font-size:14px;"><i class="fa-solid fa-triangle-exclamation"></i> La baja descuenta la cantidad del kárdex al costo promedio y no se puede deshacer.</p>
+        </div>
+        <div class="dialog-foot">
+            <button type="button" class="boton-admin" data-cerrar>Cancelar</button>
+            <button type="submit" class="boton-admin boton-admin-peligro"><i class="fa-solid fa-ban"></i> Dar de baja</button>
+        </div>
+    </form>
+</dialog>
 {% endif %}
+{% endif %}
+<script>
+// Al escoger el tipo (ingreso o egreso) solo se muestran las cuentas de ese tipo
+document.querySelectorAll('select[data-cuentas-de]').forEach((tipo) => {
+    const cuentas = document.getElementById(tipo.dataset.cuentasDe);
+    if (!cuentas) return;
+    const aplicar = () => {
+        cuentas.querySelectorAll('optgroup[data-tipo]').forEach((grupo) => {
+            const visible = !tipo.value || grupo.dataset.tipo === tipo.value;
+            grupo.hidden = !visible;
+            grupo.disabled = !visible;
+        });
+        const elegida = cuentas.selectedOptions[0];
+        if (elegida && elegida.parentElement.disabled) {
+            const primera = [...cuentas.options].find((o) => !o.parentElement.disabled);
+            cuentas.value = primera ? primera.value : '';
+        }
+    };
+    tipo.addEventListener('change', aplicar);
+    aplicar();
+});
+</script>
 {% endblock %}

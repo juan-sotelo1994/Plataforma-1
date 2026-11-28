@@ -26,7 +26,6 @@ from blueprints.finanzas import finanzas_bp
 from blueprints.finanzas_admin import finanzas_admin_bp
 from nucleo.db import init_app as iniciar_base_de_datos
 
-
 # Registro de blueprints
 app.register_blueprint(web_bp)
 app.register_blueprint(autenticar)
