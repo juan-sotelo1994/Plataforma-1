@@ -28,6 +28,7 @@
                         <li><a href="{{ url_for('superadmin.inicio') }}"><i class="fa-solid fa-building"></i>Sedes y administradores</a></li>
                         <li><a href="{{ url_for('superadmin.monitoreo') }}"><i class="fa-solid fa-chart-line"></i>Monitoreo general</a></li>
                         <li><a href="{{ url_for('superadmin.finanzas_monitoreo') }}"><i class="fa-solid fa-coins"></i>Finanzas</a></li>
+                        <li><a href="{{ url_for('superadmin.finanzas_accesos') }}"><i class="fa-solid fa-users-gear"></i>Usuarios de finanzas</a></li>
                     </ul>
                 </section>
             </nav>
@@ -57,23 +58,23 @@
                 <p>Cree las sedes y el administrador de cada una. Cada sede administra sus propios datos.</p>
 
                 <section class="bloque-admin">
-                    <h2>Sedes <span class="contador">({{ sedes|length }})</span>
+                    <h2 style="display:flex; align-items:center; gap:8px;">Sedes <span class="contador">({{ sedes|length }})</span>
                         <button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-nueva-sede" style="margin-left:auto;"><i class="fa-solid fa-plus"></i> Nueva sede</button>
                     </h2>
                     <div class="tabla-contenedor">
                         <table class="tabla-admin">
-                            <thead><tr><th scope="col">Sede (puede editar el nombre)</th><th scope="col">Administradores</th><th scope="col">Ver</th></tr></thead>
+                            <thead><tr><th scope="col">Sede</th><th scope="col">Administradores</th><th scope="col" class="col-acciones">Acciones</th></tr></thead>
                             <tbody>
                                 {% for sede in sedes %}
                                 <tr>
-                                    <td>
-                                        <form method="post" action="{{ url_for('superadmin.editar_sede', sede_id=sede.id) }}" style="display:flex; gap:8px; align-items:center;">
-                                            <input type="text" name="nombre" value="{{ sede.nombre }}" required style="flex:1; height:34px; padding:0 10px; border:1px solid #cbd5e1; border-radius:8px; font:inherit;">
-                                            <button type="submit" class="boton-admin" style="height:34px;"><i class="fa-solid fa-pen"></i> Guardar</button>
-                                        </form>
-                                    </td>
+                                    <td><strong>{{ sede.nombre }}</strong></td>
                                     <td>{{ admins|selectattr('sede_id', 'equalto', sede.id)|list|length }}</td>
-                                    <td><a href="{{ url_for('superadmin.ver_sede', sede_id=sede.id) }}" class="boton-admin" style="height:30px; padding:0 10px; font-size:13px;"><i class="fa-solid fa-eye"></i> Ver sede</a></td>
+                                    <td class="col-acciones">
+                                        <span style="display:inline-flex; gap:6px;">
+                                            <button type="button" class="boton-admin" data-abrir="ventana-editar-sede-{{ sede.id }}" style="height:30px; padding:0 10px; font-size:13px;"><i class="fa-solid fa-pen"></i> Editar</button>
+                                            <a href="{{ url_for('superadmin.ver_sede', sede_id=sede.id) }}" class="boton-admin" style="height:30px; padding:0 10px; font-size:13px;"><i class="fa-solid fa-eye"></i> Ver sede</a>
+                                        </span>
+                                    </td>
                                 </tr>
                                 {% endfor %}
                             </tbody>
@@ -82,7 +83,7 @@
                 </section>
 
                 <section class="bloque-admin">
-                    <h2>Administradores de sede <span class="contador">({{ admins|length }})</span>
+                    <h2 style="display:flex; align-items:center; gap:8px;">Administradores de sede <span class="contador">({{ admins|length }})</span>
                         <button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-nuevo-administrador" style="margin-left:auto;"><i class="fa-solid fa-plus"></i> Nuevo administrador</button>
                     </h2>
                     {% if sedes %}
@@ -131,6 +132,26 @@
                     </div>
                 </form>
             </dialog>
+
+            {% for sede in sedes %}
+            <dialog id="ventana-editar-sede-{{ sede.id }}" class="dialog" aria-labelledby="titulo-editar-sede-{{ sede.id }}">
+                <form method="post" action="{{ url_for('superadmin.editar_sede', sede_id=sede.id) }}">
+                    <div class="dialog-head">
+                        <h2 id="titulo-editar-sede-{{ sede.id }}"><i class="fa-solid fa-pen"></i>Editar sede</h2>
+                        <button type="button" class="dialog-cerrar" data-cerrar aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="dialog-body">
+                        <label class="form-field completo"><span>Nombre de la sede</span>
+                            <input type="text" name="nombre" value="{{ sede.nombre }}" required></label>
+                        <p class="ayuda completo" style="margin:0;">Solo cambia el nombre que se muestra. Los datos, usuarios y finanzas de la sede no cambian.</p>
+                    </div>
+                    <div class="dialog-foot">
+                        <button type="button" class="boton-admin" data-cerrar>Cancelar</button>
+                        <button type="submit" class="boton-admin boton-admin-primario">Guardar cambios</button>
+                    </div>
+                </form>
+            </dialog>
+            {% endfor %}
 
             <dialog id="ventana-nuevo-administrador" class="dialog" aria-labelledby="titulo-nuevo-administrador">
                 <form method="post" action="{{ url_for('superadmin.crear_administrador') }}">

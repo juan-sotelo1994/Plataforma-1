@@ -28,6 +28,7 @@
                         <li><a href="{{ url_for('superadmin.inicio') }}"><i class="fa-solid fa-building"></i>Sedes y administradores</a></li>
                         <li><a href="{{ url_for('superadmin.monitoreo') }}"><i class="fa-solid fa-chart-line"></i>Monitoreo general</a></li>
                         <li><a href="{{ url_for('superadmin.finanzas_monitoreo') }}"><i class="fa-solid fa-coins"></i>Finanzas</a></li>
+                        <li><a href="{{ url_for('superadmin.finanzas_accesos') }}"><i class="fa-solid fa-users-gear"></i>Usuarios de finanzas</a></li>
                     </ul>
                 </section>
             </nav>
@@ -39,7 +40,7 @@
 
         <div class="main">
             <header class="topbar">
-                <span class="topbar-title">Finanzas por sede</span>
+                <span class="topbar-title">{{ 'Usuarios de finanzas' if pagina == 'accesos' else 'Finanzas por sede' }}</span>
                 <div class="topbar-usuario">
                     <span class="correo">{{ session.usuario }}</span>
                     <a href="{{ url_for('autenticar.configuracion') }}">CONFIGURACIÓN</a>
@@ -54,6 +55,12 @@
                 {% endwith %}
 
                 <h1>Finanzas</h1>
+                <nav style="display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px;">
+                    <a href="{{ url_for('superadmin.finanzas_monitoreo') }}" class="boton-admin {% if pagina == 'movimientos' %}boton-admin-primario{% endif %}"><i class="fa-solid fa-chart-pie"></i> Movimientos por sede</a>
+                    <a href="{{ url_for('superadmin.finanzas_accesos') }}" class="boton-admin {% if pagina == 'accesos' %}boton-admin-primario{% endif %}"><i class="fa-solid fa-users-gear"></i> Usuarios de finanzas</a>
+                </nav>
+
+                {% if pagina == 'movimientos' %}
                 <p class="ayuda" style="margin:0 0 14px;">Vigile cada movimiento financiero de cada sede. Es de solo lectura: quien registra los movimientos es el usuario financiero.</p>
                 {% include 'finanzas/_indicadores.html' %}
 
@@ -79,25 +86,27 @@
 
                 <section class="bloque-admin">
                     <h2>Movimientos <span class="contador">({{ movimientos|length }})</span></h2>
-                    <form method="get" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:flex-end;">
-                        <label class="form-field"><span>Sede</span>
-                            <select name="sede">
-                                <option value="">Todas</option>
+                    <form method="get" class="barra-filtros barra-filtros-bloque">
+                            <select name="sede" aria-label="Sede">
+                                <option value="">Todas las sedes</option>
                                 {% for sede in sedes %}
                                 <option value="{{ sede.id }}" {% if sede_elegida == sede.id|string %}selected{% endif %}>{{ sede.nombre }}</option>
                                 {% endfor %}
-                            </select></label>
-                        <label class="form-field"><span>Tipo</span>
-                            <select name="tipo">
-                                <option value="">Todos</option>
+                            </select>
+                            <select name="tipo" aria-label="Tipo">
+                                <option value="">Todos los tipos</option>
                                 <option value="ingreso" {% if filtros.tipo == 'ingreso' %}selected{% endif %}>Ingresos</option>
                                 <option value="egreso" {% if filtros.tipo == 'egreso' %}selected{% endif %}>Egresos</option>
-                            </select></label>
-                        <label class="form-field"><span>Desde</span><input type="date" name="desde" value="{{ filtros.desde }}"></label>
-                        <label class="form-field"><span>Hasta</span><input type="date" name="hasta" value="{{ filtros.hasta }}"></label>
-                        <label class="form-field" style="flex-direction:row; align-items:center; gap:6px;">
-                            <input type="checkbox" name="anulados" value="1" {% if filtros.anulados == '1' %}checked{% endif %}> <span>Mostrar anulados</span></label>
-                        <button type="submit" class="boton-admin">Filtrar</button>
+                            </select>
+                        <label class="filtro-fecha">Desde <input type="date" name="desde" value="{{ filtros.desde }}"></label>
+                        <label class="filtro-fecha">Hasta <input type="date" name="hasta" value="{{ filtros.hasta }}"></label>
+                        <select name="estado" aria-label="Estado">
+                            <option value="">Vigentes</option>
+                            <option value="anulados" {% if filtros.estado == 'anulados' %}selected{% endif %}>Anulados</option>
+                            <option value="todos" {% if filtros.estado == 'todos' %}selected{% endif %}>Vigentes y anulados</option>
+                        </select>
+                        <button type="submit" class="boton-admin boton-admin-primario"><i class="fa-solid fa-filter"></i> Filtrar</button>
+                        {% if sede_elegida or filtros.tipo or filtros.desde or filtros.hasta or filtros.estado %}<a class="filtro-limpiar" href="{{ url_for('superadmin.finanzas_monitoreo') }}">Limpiar</a>{% endif %}
                     </form>
                     {% if movimientos %}
                     <div class="tabla-contenedor">
@@ -156,8 +165,11 @@
                     {% endif %}
                 </section>
 
+                {% else %}
+                <p class="ayuda" style="margin:0 0 14px;">Cree y administre quién entra a finanzas: los usuarios financieros de cada sede y las administradoras financieras, que ven todas las sedes en solo lectura.</p>
+
                 <section class="bloque-admin">
-                    <h2>Usuarios financieros <span class="contador">({{ usuarios|length }})</span>
+                    <h2 style="display:flex; align-items:center; gap:8px;">Usuarios financieros <span class="contador">({{ usuarios|length }})</span>
                         <button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-nuevo-financiero" style="margin-left:auto;"><i class="fa-solid fa-user-plus"></i> Nuevo usuario</button>
                     </h2>
                     <p class="ayuda" style="margin:14px 18px 10px;">Cada persona financiera trabaja solo en la sede que se le asigna. Quitar un usuario le retira el acceso, pero sus movimientos se conservan.</p>
@@ -203,7 +215,7 @@
                 </section>
 
                 <section class="bloque-admin">
-                    <h2>Administradoras financieras <span class="contador">({{ administradoras|length }})</span>
+                    <h2 style="display:flex; align-items:center; gap:8px;">Administradoras financieras <span class="contador">({{ administradoras|length }})</span>
                         <button type="button" class="boton-admin boton-admin-primario" data-abrir="ventana-nueva-administradora" style="margin-left:auto;"><i class="fa-solid fa-user-plus"></i> Nueva administradora</button>
                     </h2>
                     <p class="ayuda" style="margin:14px 18px 10px;">Ven las cuentas de los financieros y las finanzas de todas las sedes, solo en lectura. Todo lo que hacen queda en la bitácora.</p>
@@ -265,8 +277,10 @@
                     <p class="vacio">Todavía no hay registros.</p>
                     {% endif %}
                 </section>
+                {% endif %}
             </main>
 
+            {% if pagina == 'accesos' %}
             <dialog id="ventana-nuevo-financiero" class="dialog" aria-labelledby="titulo-nuevo-financiero">
                 <form method="post" action="{{ url_for('superadmin.crear_usuario_financiero') }}">
                     <div class="dialog-head">
@@ -338,6 +352,7 @@
                 </form>
             </dialog>
             {% endfor %}
+            {% endif %}
 
             <footer class="statusbar">
                 <span>{{ empresa.nombre }}</span>
