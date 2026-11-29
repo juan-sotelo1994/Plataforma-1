@@ -15,6 +15,25 @@ from servicios.geografia import DEPARTAMENTOS
 
 aspirante_bp = Blueprint('aspirante', __name__, url_prefix='/aspirante')
 
+
+@aspirante_bp.before_request
+def aspirante_habilitado():
+    """Si el administrador deshabilitó al aspirante mientras tenía sesión, la sesión se cierra."""
+    if session.get('rol') != 'aspirante' or not session.get('persona_id'):
+        return None
+    fila = get_db().execute('SELECT estado FROM aspirantes WHERE id = ?', (session['persona_id'],)).fetchone()
+    if fila is None or fila['estado'] == 'deshabilitado':
+        session.clear()
+        flash('Su acceso está deshabilitado. Comuníquese con la institución.', 'error')
+        return redirect(url_for('autenticar.login'))
+    return None
+
+
+def _sede_fija(aspirante_id):
+    """La sede ya no se cambia cuando el aspirante fue aceptado como estudiante."""
+    fila = get_db().execute('SELECT estado, estudiante_id FROM aspirantes WHERE id = ?', (aspirante_id,)).fetchone()
+    return fila is not None and (fila['estudiante_id'] is not None or fila['estado'] == 'habilitado')
+
 TIPOS_DOCUMENTO = ['CÉDULA DE CIUDADANÍA', 'TARJETA DE IDENTIDAD', 'CÉDULA DE EXTRANJERÍA', 'PASAPORTE']
 SEXOS = ['Masculino', 'Femenino']
 GRADOS_ANTERIORES = ['9°', '10°', '11°']
@@ -205,7 +224,7 @@ def inicio():
         estados_civiles=ESTADOS_CIVILES, tipos_sangre=TIPOS_SANGRE, si_no=SI_NO,
         completos=completos, faltan=faltan, PASO_DOCUMENTOS=PASO_DOCUMENTOS, PASO_ACADEMICO=PASO_ACADEMICO,
         todo_completo=all(completos.values()), descargar=request.args.get('completo') == '1',
-        sedes=listar_sedes(), sede_actual=session.get('sede_archivo'))
+        sedes=listar_sedes(), sede_actual=session.get('sede_archivo'), sede_fija=_sede_fija(aspirante_id))
 
 
 @aspirante_bp.route('/comprobante')
@@ -272,7 +291,7 @@ def _guardar_datos(paso):
     sede = None
     if paso == PASO_ASPIRANTE:
         mensaje = _validar_aspirante(valores)
-        if mensaje is None:
+        if mensaje is None and not _sede_fija(aspirante_id):
             sede = next((s for s in listar_sedes() if str(s['id']) == request.form.get('sede_id', '')), None)
             if sede is None:
                 mensaje = 'Seleccione la sede a la que se inscribe.'
