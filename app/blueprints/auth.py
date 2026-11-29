@@ -45,8 +45,11 @@ def _autenticar_en_sede(esquema, correo, contrasena):
 
         # Aspirantes inscritos desde la página pública
         aspirante = conexion.execute(
-            'SELECT id, contrasena_hash FROM aspirantes WHERE correo = ?', (correo,)).fetchone()
+            'SELECT id, contrasena_hash, estado FROM aspirantes WHERE correo = ?', (correo,)).fetchone()
         if aspirante and check_password_hash(aspirante['contrasena_hash'], contrasena):
+            # El administrador puede deshabilitar al aspirante: ya no entra a la plataforma
+            if aspirante['estado'] == 'deshabilitado':
+                return 'deshabilitado', None
             return 'aspirante', aspirante['id']
         return None, None
     finally:
@@ -106,6 +109,9 @@ def login():
         correo = request.form.get('correo', '').strip().lower()
         contrasena = request.form.get('contrasena', '')
         rol, persona_id, sede = _autenticar(correo, contrasena)
+        if rol == 'deshabilitado':
+            flash('Su acceso está deshabilitado. Comuníquese con la institución.', 'error')
+            return redirect(url_for('autenticar.login'))
         if rol:
             session.clear()
             session['usuario'] = correo

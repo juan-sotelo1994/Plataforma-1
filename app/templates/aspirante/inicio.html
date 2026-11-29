@@ -232,12 +232,18 @@
                         {% if paso == 1 %}
                         <label class="form-field">
                             <span>Sede a la que se inscribe <small>*</small></span>
+                            {% if sede_fija %}
+                            <select disabled title="Ya fue aceptado como estudiante: para cambiar de sede comuníquese con la institución">
+                                <option>{{ session.sede_nombre }}</option>
+                            </select>
+                            {% else %}
                             <select name="sede_id" required>
                                 <option value="">— Seleccione —</option>
                                 {% for sede in sedes %}
                                 <option value="{{ sede.id }}" {% if aspirante.sede_confirmada and sede.archivo == sede_actual %}selected{% endif %}>{{ sede.nombre }}</option>
                                 {% endfor %}
                             </select>
+                            {% endif %}
                         </label>
                         {% endif %}
                         {% for columna, etiqueta, obligatorio in campos %}
